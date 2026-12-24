@@ -52,6 +52,7 @@ button{cursor:pointer}
 .fila .ac{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;margin-top:4px}.fila select{width:auto}
 .barra{height:7px;background:var(--nar);border-radius:0 4px 4px 0;margin-top:7px}
 #msj{position:fixed;left:16px;right:16px;bottom:18px;max-width:560px;margin:auto;background:var(--fg);color:#fff;border-radius:8px;padding:14px 16px;z-index:9}
+summary{cursor:pointer;min-height:46px;padding:11px 14px;border-radius:6px;background:var(--tinte);font-weight:600}details[open] summary{margin-bottom:12px}
 #puerta{text-align:center;padding:60px 0}
 @media(max-width:480px){.tres{grid-template-columns:1fr 1.3fr}.tres>:last-child{grid-column:1/-1}}
 </style>
@@ -86,8 +87,9 @@ button{cursor:pointer}
 
   <section id="historial" hidden><h2>Historial</h2><input id="buscar" placeholder="Buscar por cliente o trabajo" aria-label="Buscar"><div id="lista"></div></section>
   <section id="clientes" hidden><h2>Clientes</h2>
+    <details id="rank"><summary>Ver ranking de clientes</summary>
     <select id="orden" aria-label="Ordenar"><option value="n">Los que más presupuestos piden</option><option value="max">Los presupuestos más altos</option><option value="apr">Los que más aprobaron en $</option></select>
-    <div id="ranking"></div>
+    <div id="ranking"></div></details>
     <label for="cliNuevo">Agregar un cliente habitual</label><div style="display:flex;gap:10px"><input id="cliNuevo" autocapitalize="words"><button class="b" id="cliAgregar" style="flex:none">Agregar</button></div>
     <div style="display:flex;align-items:center;gap:16px;margin-top:30px"><h2 style="margin:0">Todos</h2><input id="filtro" type="search" autocomplete="off" placeholder="Buscar un cliente" aria-label="Buscar un cliente"></div><div id="todos"></div>
   </section>

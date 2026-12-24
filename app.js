@@ -337,6 +337,15 @@ $('importar').onchange = async e => {
 $('exportar').onclick = () => descargar(new File([JSON.stringify({ config: cfg(), clientes: Object.values(datos.clientes), presupuestos: datos.presupuestos, cobros: datos.cobros }, null, 1)], `Presupuestos - copia ${iso(new Date())}.json`, { type: 'application/json' }));
 
 /* ---------- navegación y arranque ---------- */
+const VERSION = document.querySelector('meta[name=version]').content;
+let ultima = VERSION;
+async function buscarVersion() {
+  try { ultima = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; } catch { return; } // sin conexión: se busca la próxima vez
+  $('nueva').hidden = ultima === VERSION;
+}
+$('actualizar').onclick = () => location.replace('./?v=' + ultima);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarVersion(); });
+buscarVersion();
 function ver(v) {
   vista = cfg() ? v : 'ajustes';
   $('puerta').hidden = true; $('nav').hidden = false;

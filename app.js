@@ -7,6 +7,7 @@ const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const num = t => parseFloat(String(t).replace(/\./g, '').replace(',', '.')) || 0;
 const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const ESTADOS = { borrador: 'Borrador', enviado: 'Enviado', aprobado: 'Aprobado', rechazado: 'Rechazado' };
+const TIPOS = { estatal: 'Estatal', privada: 'Institución privada', particular: 'Particular' };
 const PROPIAS = 'streaming stream videopodcast videopodcasts podcast mastering máster másters médano illia preproducción posproducción khz hz bits full hd reel reels youtube spotify instagram online backline multicámara'.split(' ');
 
 let datos = { presupuestos: {}, clientes: {}, config: {} }, store, p, aj, vista = 'armar';
@@ -157,7 +158,7 @@ $('lista').onclick = e => {
 
 /* ---------- clientes ---------- */
 function pintarClientes() {
-  const lista = Object.entries(datos.clientes).map(([id, c]) => ({ id, nombre: c.nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const lista = Object.entries(datos.clientes).map(([id, c]) => ({ id, nombre: c.nombre, tipo: c.tipo })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   $('listaClientes').innerHTML = lista.map(c => `<option value="${esc(c.nombre)}">`).join('');
   const r = {};
   for (const q of todosP()) if (q.estado !== 'borrador') {
@@ -167,14 +168,22 @@ function pintarClientes() {
   const k = $('orden').value, o = Object.values(r).filter(x => x[k]).sort((a, b) => b[k] - a[k]).slice(0, 15);
   $('ranking').innerHTML = o.map(x => `<div class="fila"><div><b>${esc(x.nombre)}</b><b>${k === 'n' ? x.n : plata(x[k])}</b></div>
     <small>${x.n} ${x.n === 1 ? 'presupuesto' : 'presupuestos'} · el más alto, ${plata(x.max)} · aprobado, ${plata(x.apr)}</small><div class="barra" style="width:${x[k] / o[0][k] * 100}%"></div></div>`).join('') || '<p>Se completa a medida que envían presupuestos.</p>';
+  const tipoDe = Object.fromEntries(lista.map(c => [simple(c.nombre), c.tipo])), g = {};
+  for (const q of todosP()) if (q.estado !== 'borrador') {
+    const t = tipoDe[simple(q.cliente)], x = g[TIPOS[t] ? t : ''] ??= { n: 0, total: 0, apr: 0 }, m = totales(q).monto;
+    x.n++; x.total += m; if (q.estado === 'aprobado') x.apr += m;
+  }
+  $('porTipo').innerHTML = Object.entries({ ...TIPOS, '': 'Sin definir' }).filter(([k]) => k || g[k]).map(([k, v]) => { const x = g[k] || { n: 0, total: 0, apr: 0 };
+    return `<div class="fila"><div><b>${v}</b><b>${x.n}</b></div><small>presupuestado, ${plata(x.total)} · aprobado, ${plata(x.apr)}</small></div>`; }).join('');
   const f = simple($('filtro').value);
   $('todos').innerHTML = lista.filter(c => simple(c.nombre).includes(f) || editando?.id === c.id).map(c => `<div class="fila" data-id="${esc(c.id)}">${editando?.id === c.id ? `<label for="cliEditar">Nombre</label>
-    <input id="cliEditar" list="listaClientes" autocomplete="off" autocapitalize="words" value="${esc(editando.nombre)}"><p id="cliAyuda"></p>
+    <input id="cliEditar" list="listaClientes" autocomplete="off" autocapitalize="words" value="${esc(editando.nombre)}">
+    <label for="cliTipo">Tipo de cliente</label><select id="cliTipo">${Object.entries({ '': 'Sin definir', ...TIPOS }).map(([k, v]) => `<option value="${k}"${k === editando.tipo ? ' selected' : ''}>${v}</option>`).join('')}</select><p id="cliAyuda"></p>
     <div class="ac"><button class="b" data-guardar>Guardar</button><button class="txt" data-cancelar>Cancelar</button></div>`
-    : `<div><span>${esc(c.nombre)}</span><span><button class="txt" data-editar>Editar</button><button class="txt" data-b>Quitar</button></span></div>`}</div>`).join('') || '<p>No hay clientes con ese nombre.</p>';
+    : `<div><span>${esc(c.nombre)}${TIPOS[c.tipo] ? `<br><small>${TIPOS[c.tipo]}</small>` : ''}</span><span style="flex:none"><button class="txt" data-editar>Editar</button><button class="txt" data-b>Quitar</button></span></div>`}</div>`).join('') || '<p>No hay clientes con ese nombre.</p>';
   if (editando) ayudaCliente();
 }
-let editando = null; // { id, nombre }: el cliente que se está corrigiendo
+let editando = null; // { id, nombre, tipo }: el cliente que se está corrigiendo
 const presupuestosDe = nombre => Object.entries(datos.presupuestos).filter(([, q]) => simple(q.cliente) === simple(nombre));
 const otroIgual = () => Object.entries(datos.clientes).find(([id, c]) => id !== editando.id && simple(c.nombre) === simple(editando.nombre));
 function ayudaCliente() {
@@ -186,13 +195,13 @@ function ayudaCliente() {
     : 'Para unirlo con otro cliente, escribí o elegí el nombre del otro.';
 }
 function guardarCliente() {
-  const { id } = editando, viejo = datos.clientes[id].nombre, otro = otroIgual();
+  const { id, tipo } = editando, viejo = datos.clientes[id].nombre, otro = otroIgual();
   const nombre = otro ? otro[1].nombre : editando.nombre.trim(), suyos = presupuestosDe(viejo);
   editando = null;
   if (p && simple(p.cliente) === simple(viejo)) { p.cliente = $('cliente').value = nombre; cambio(); }
   Promise.all([...suyos.map(([k, q]) => store.guardar('presupuestos', k, { ...q, cliente: nombre })),
-    otro ? store.borrar('clientes', id) : store.guardar('clientes', id, { nombre })]).catch(fallo);
-  aviso(otro ? `Listo: quedó todo en "${nombre}".` : 'Nombre corregido.');
+    ...(otro ? [store.borrar('clientes', id), ...(tipo && !otro[1].tipo ? [store.guardar('clientes', otro[0], { ...otro[1], tipo })] : [])] : [store.guardar('clientes', id, { nombre, tipo })])]).catch(fallo);
+  aviso(otro ? `Listo: quedó todo en "${nombre}".` : 'Cambios guardados en el cliente.');
 }
 $('orden').onchange = $('filtro').oninput = pintarClientes;
 $('cliSub').onclick = e => {
@@ -204,10 +213,10 @@ $('cliAgregar').onclick = () => {
   if (Object.values(datos.clientes).some(c => simple(c.nombre) === simple(n))) return aviso('Ese cliente ya está en la lista.');
   store.guardar('clientes', nuevoId(), { nombre: n }).catch(fallo); $('cliNuevo').value = '';
 };
-$('todos').oninput = e => { editando.nombre = e.target.value; ayudaCliente(); };
+$('todos').oninput = e => { editando[e.target.id === 'cliTipo' ? 'tipo' : 'nombre'] = e.target.value; ayudaCliente(); };
 $('todos').onclick = e => {
   const d = e.target.dataset;
-  if ('editar' in d) { const { id } = e.target.closest('.fila').dataset; editando = { id, nombre: datos.clientes[id].nombre }; pintarClientes(); return $('cliEditar').focus(); }
+  if ('editar' in d) { const { id } = e.target.closest('.fila').dataset; const c = datos.clientes[id]; editando = { id, nombre: c.nombre, tipo: c.tipo || '' }; pintarClientes(); return $('cliEditar').focus(); }
   if ('cancelar' in d) { editando = null; return pintarClientes(); }
   if ('guardar' in d) return guardarCliente();
   if ('b' in e.target.dataset) { if (e.target.textContent === 'Quitar') e.target.textContent = '¿Seguro?'; else store.borrar('clientes', e.target.closest('.fila').dataset.id).catch(fallo); }
@@ -246,13 +255,13 @@ $('importar').onchange = async e => {
     if (!d.config?.servicios) throw new Error('archivo inválido');
     const hay = new Set(Object.values(datos.clientes).map(c => simple(c.nombre)));
     await store.guardar('config', 'main', d.config);
-    for (const n of d.clientes || []) if (!hay.has(simple(n))) await store.guardar('clientes', nuevoId(), { nombre: n });
+    for (const x of d.clientes || []) { const c = typeof x === 'string' ? { nombre: x } : x; if (!hay.has(simple(c.nombre))) await store.guardar('clientes', nuevoId(), c); }
     for (const [id, q] of Object.entries(d.presupuestos || {})) await store.guardar('presupuestos', id, q);
     aviso('Datos cargados.'); ver('armar');
   } catch (err) { console.error(err); aviso('No se pudo cargar ese archivo.'); }
   e.target.value = '';
 };
-$('exportar').onclick = () => descargar(new File([JSON.stringify({ config: cfg(), clientes: Object.values(datos.clientes).map(c => c.nombre), presupuestos: datos.presupuestos }, null, 1)], `Presupuestos - copia ${iso(new Date())}.json`, { type: 'application/json' }));
+$('exportar').onclick = () => descargar(new File([JSON.stringify({ config: cfg(), clientes: Object.values(datos.clientes), presupuestos: datos.presupuestos }, null, 1)], `Presupuestos - copia ${iso(new Date())}.json`, { type: 'application/json' }));
 
 /* ---------- navegación y arranque ---------- */
 function ver(v) {

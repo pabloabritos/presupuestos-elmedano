@@ -26,14 +26,14 @@ export function crearPDF(p, estudio, notas) {
   // Encabezado
   doc.addImage(window.LOGO_PNG, 'PNG', M, y - 3, 25, 25 * 712 / 684, 'logo', 'MEDIUM');
   cuerpo(8.8, GRIS);
-  const cab = [['Fecha de elaboración: ', fecha(p.fecha)], ['Válido hasta: ', fecha(p.validoHasta)]];
+  const cab = [['CUIT: ', estudio.cuit], ['Fecha de elaboración: ', fecha(p.fecha)], ['Válido hasta: ', fecha(p.validoHasta)]];
   titulo(24);
   const tit = doc.splitTextToSize((p.titulo.trim() || p.items[0].nombre).toUpperCase(), 92);
   let yt = y + 20 - (tit.length - 1) * 9;
   cuerpo(7.6, NARANJA, 'bold'); doc.text('PRESUPUESTO', 47, yt - 9, { charSpace: .4 });
   titulo(24); tit.forEach((r, n) => doc.text(r, 47, yt + n * 9));
   cab.forEach(([a, b], n) => {
-    const yy = y + 15 + n * 5;
+    const yy = y + 10 + n * 5;
     cuerpo(8.8, NEGRO, 'bold'); doc.text(b, D, yy, { align: 'right' });
     const w = doc.getTextWidth(b); cuerpo(8.8, GRIS); doc.text(a, D - w - .6, yy, { align: 'right' });
   });

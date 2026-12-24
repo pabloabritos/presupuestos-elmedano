@@ -16,7 +16,10 @@ export async function abrir({ alCambiar, alUsuario, alError }) {
     cortar.forEach(f => f()); cortar = [];
     alUsuario(u && u.email);
     if (u) cortar = COLECCIONES.map(c => F.onSnapshot(F.collection(db, c),
-      s => alCambiar(c, Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), alError));
+      s => {
+        if (s.empty && s.metadata.fromCache) return; // sin conexión y sin nada guardado: todavía no se sabe qué hay
+        alCambiar(c, Object.fromEntries(s.docs.map(d => [d.id, d.data()])));
+      }, alError));
   });
   return {
     modo: 'nube',

@@ -242,7 +242,7 @@ function alCambiar(c, d) {
 }
 $('compartir').hidden = !puedeCompartir(); if (puedeCompartir()) $('bajar').classList.remove('p');
 document.querySelector('script[src^=diccionario]').addEventListener('load', () => cfg() && p && revisar());
-abrir({ alCambiar, alError: fallo, alUsuario: u => {
+abrir({ alCambiar, alError: e => { fallo(e); if (e.code === 'permission-denied') $('puertaTxt').textContent = 'Esta cuenta no tiene permiso. Tocá Salir y entrá con otra.'; }, alUsuario: u => {
   listo = false; $('salir').hidden = !u; $('entrar').hidden = !!u;
   if (!u) { $('nav').hidden = true; for (const s of ['armar', 'historial', 'clientes', 'ajustes']) $(s).hidden = true; $('puerta').hidden = false; }
   $('puertaTxt').textContent = u ? 'Cargando…' : 'Entrá con tu cuenta para ver y armar presupuestos.';

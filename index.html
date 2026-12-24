@@ -86,12 +86,12 @@ button{cursor:pointer}
   </section>
 
   <section id="historial" hidden><h2>Historial</h2><input id="buscar" placeholder="Buscar por cliente o trabajo" aria-label="Buscar"><div id="lista"></div></section>
-  <section id="cobros" hidden><h2>Registrar un cobro</h2>
+  <section id="cobros" hidden><h2 id="coTitulo">Registrar un cobro</h2>
     <label for="coCliente">Cliente</label><input id="coCliente" list="listaClientes" autocomplete="off" autocapitalize="words">
     <div class="dos"><div><label for="coMonto">Monto</label><input id="coMonto" inputmode="numeric" placeholder="$"></div><div><label for="coFecha">Fecha</label><input id="coFecha" type="date"></div></div>
     <label for="coConcepto">Concepto (opcional)</label><input id="coConcepto" spellcheck="true" placeholder="Ej.: grabación, ensayo, seña">
     <p id="coVinculo"></p>
-    <div class="acc"><button class="b p" id="coGuardar">Registrar cobro</button></div>
+    <div class="acc"><button class="b p" id="coGuardar">Registrar cobro</button><button class="b" id="coCancelar" hidden>Cancelar</button></div>
     <h2>Últimos cobros</h2><div id="coLista"></div>
   </section>
   <section id="clientes" hidden><h2>Clientes</h2>

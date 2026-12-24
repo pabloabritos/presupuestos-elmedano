@@ -167,8 +167,13 @@ function textoCobrado(q) {
   return !c ? '' : ` · cobrado, ${plata(c)}` + (q.opciones ? '' : falta > 0 ? ` · falta, ${plata(falta)}` : ' · pagado');
 }
 let vinculo = null; // presupuesto al que corresponde el cobro que se está cargando
+let cobroEditado = null; // el cobro que se está corrigiendo
+function modoCobro(c) {
+  cobroEditado = c; $('coCancelar').hidden = !c;
+  $('coTitulo').textContent = c ? 'Editar cobro' : 'Registrar un cobro'; $('coGuardar').textContent = c ? 'Guardar cambios' : 'Registrar cobro';
+}
 function limpiarCobro() {
-  vinculo = null; $('coVinculo').textContent = '';
+  modoCobro(null); vinculo = null; $('coVinculo').textContent = '';
   for (const k of ['coCliente', 'coMonto', 'coConcepto']) $(k).value = '';
   $('coFecha').value = iso(new Date());
 }
@@ -188,16 +193,30 @@ $('coGuardar').onclick = () => {
   if (!f) return aviso('Falta la fecha.');
   if (f > iso(new Date())) return aviso('La fecha todavía no llegó: revisala.');
   const q = vinculo && datos.presupuestos[vinculo.id];
-  store.guardar('cobros', nuevoId(), { cliente: clienteGuardado(nombre), monto, fecha: f, concepto: $('coConcepto').value.trim(), presupuesto: q ? vinculo.id : null, creado: Date.now() }).catch(fallo);
+  const antes = cobroEditado, sigue = antes && simple(antes.cliente) === simple(nombre) ? antes.presupuesto : null;
+  store.guardar('cobros', antes?.id || nuevoId(), { cliente: clienteGuardado(nombre), monto, fecha: f, concepto: $('coConcepto').value.trim(), presupuesto: q ? vinculo.id : sigue, creado: antes?.creado || Date.now() }).catch(fallo);
   // si pagó, el presupuesto está aprobado
   if (q && q.estado !== 'aprobado') { store.guardar('presupuestos', vinculo.id, { ...q, estado: 'aprobado' }).catch(fallo); if (p.id === vinculo.id) p.estado = 'aprobado'; }
-  limpiarCobro(); aviso('Cobro registrado.');
+  limpiarCobro(); aviso(antes ? 'Cobro corregido.' : 'Cobro registrado.');
 };
 function pintarCobros() {
   $('coLista').innerHTML = todosC().slice(0, 50).map(c => `<div class="fila" data-id="${esc(c.id)}"><div><b>${esc(c.cliente)}</b><b>${plata(c.monto)}</b></div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><small>${fecha(c.fecha)}${c.concepto ? ' · ' + esc(c.concepto) : ''}</small><button class="txt" data-b>Quitar</button></div></div>`).join('') || '<p>Todavía no hay cobros.</p>';
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><small>${fecha(c.fecha)}${c.concepto ? ' · ' + esc(c.concepto) : ''}</small><span style="flex:none"><button class="txt" data-editar>Editar</button><button class="txt" data-b>Quitar</button></span></div></div>`).join('') || '<p>Todavía no hay cobros.</p>';
 }
-$('coLista').onclick = e => { if ('b' in e.target.dataset) { if (e.target.textContent === 'Quitar') e.target.textContent = '¿Seguro?'; else store.borrar('cobros', e.target.closest('.fila').dataset.id).catch(fallo); } };
+$('coCancelar').onclick = limpiarCobro;
+$('coLista').onclick = e => {
+  const { id } = e.target.closest('.fila')?.dataset || {};
+  if ('editar' in e.target.dataset) {
+    const c = datos.cobros[id]; limpiarCobro(); modoCobro({ ...c, id });
+    $('coCliente').value = c.cliente; $('coMonto').value = c.monto.toLocaleString('es-AR'); $('coFecha').value = c.fecha; $('coConcepto').value = c.concepto || '';
+    return scrollTo(0, 0);
+  }
+  if ('b' in e.target.dataset) {
+    if (e.target.textContent === 'Quitar') return e.target.textContent = '¿Seguro?';
+    if (cobroEditado?.id === id) limpiarCobro();
+    store.borrar('cobros', id).catch(fallo);
+  }
+};
 
 /* ---------- clientes ---------- */
 function pintarAnalisis(lista) {

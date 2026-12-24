@@ -195,6 +195,10 @@ function guardarCliente() {
   aviso(otro ? `Listo: quedó todo en "${nombre}".` : 'Nombre corregido.');
 }
 $('orden').onchange = $('filtro').oninput = pintarClientes;
+$('cliSub').onclick = e => {
+  const s = e.target.dataset.s; if (!s) return;
+  document.querySelectorAll('#cliSub button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.s === s); $(b.dataset.s).hidden = b.dataset.s !== s; });
+};
 $('cliAgregar').onclick = () => {
   const n = $('cliNuevo').value.trim(); if (!n) return;
   if (Object.values(datos.clientes).some(c => simple(c.nombre) === simple(n))) return aviso('Ese cliente ya está en la lista.');

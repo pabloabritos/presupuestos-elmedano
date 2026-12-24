@@ -167,10 +167,11 @@ function pintarClientes() {
   const k = $('orden').value, o = Object.values(r).filter(x => x[k]).sort((a, b) => b[k] - a[k]).slice(0, 15);
   $('ranking').innerHTML = o.map(x => `<div class="fila"><div><b>${esc(x.nombre)}</b><b>${k === 'n' ? x.n : plata(x[k])}</b></div>
     <small>${x.n} ${x.n === 1 ? 'presupuesto' : 'presupuestos'} · el más alto, ${plata(x.max)} · aprobado, ${plata(x.apr)}</small><div class="barra" style="width:${x[k] / o[0][k] * 100}%"></div></div>`).join('') || '<p>Se completa a medida que envían presupuestos.</p>';
-  $('todos').innerHTML = lista.map(c => `<div class="fila" data-id="${esc(c.id)}">${editando?.id === c.id ? `<label for="cliEditar">Nombre</label>
+  const f = simple($('filtro').value);
+  $('todos').innerHTML = lista.filter(c => simple(c.nombre).includes(f) || editando?.id === c.id).map(c => `<div class="fila" data-id="${esc(c.id)}">${editando?.id === c.id ? `<label for="cliEditar">Nombre</label>
     <input id="cliEditar" list="listaClientes" autocomplete="off" autocapitalize="words" value="${esc(editando.nombre)}"><p id="cliAyuda"></p>
     <div class="ac"><button class="b" data-guardar>Guardar</button><button class="txt" data-cancelar>Cancelar</button></div>`
-    : `<div><span>${esc(c.nombre)}</span><span><button class="txt" data-editar>Editar</button><button class="txt" data-b>Quitar</button></span></div>`}</div>`).join('');
+    : `<div><span>${esc(c.nombre)}</span><span><button class="txt" data-editar>Editar</button><button class="txt" data-b>Quitar</button></span></div>`}</div>`).join('') || '<p>No hay clientes con ese nombre.</p>';
   if (editando) ayudaCliente();
 }
 let editando = null; // { id, nombre }: el cliente que se está corrigiendo
@@ -193,7 +194,7 @@ function guardarCliente() {
     otro ? store.borrar('clientes', id) : store.guardar('clientes', id, { nombre })]).catch(fallo);
   aviso(otro ? `Listo: quedó todo en "${nombre}".` : 'Nombre corregido.');
 }
-$('orden').onchange = pintarClientes;
+$('orden').onchange = $('filtro').oninput = pintarClientes;
 $('cliAgregar').onclick = () => {
   const n = $('cliNuevo').value.trim(); if (!n) return;
   if (Object.values(datos.clientes).some(c => simple(c.nombre) === simple(n))) return aviso('Ese cliente ya está en la lista.');

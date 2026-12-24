@@ -167,7 +167,31 @@ function pintarClientes() {
   const k = $('orden').value, o = Object.values(r).filter(x => x[k]).sort((a, b) => b[k] - a[k]).slice(0, 15);
   $('ranking').innerHTML = o.map(x => `<div class="fila"><div><b>${esc(x.nombre)}</b><b>${k === 'n' ? x.n : plata(x[k])}</b></div>
     <small>${x.n} ${x.n === 1 ? 'presupuesto' : 'presupuestos'} · el más alto, ${plata(x.max)} · aprobado, ${plata(x.apr)}</small><div class="barra" style="width:${x[k] / o[0][k] * 100}%"></div></div>`).join('') || '<p>Se completa a medida que envían presupuestos.</p>';
-  $('todos').innerHTML = lista.map(c => `<div class="fila" data-id="${esc(c.id)}"><div><span>${esc(c.nombre)}</span><button class="txt" data-b>Quitar</button></div></div>`).join('');
+  $('todos').innerHTML = lista.map(c => `<div class="fila" data-id="${esc(c.id)}">${editando?.id === c.id ? `<label for="cliEditar">Nombre</label>
+    <input id="cliEditar" list="listaClientes" autocomplete="off" autocapitalize="words" value="${esc(editando.nombre)}"><p id="cliAyuda"></p>
+    <div class="ac"><button class="b" data-guardar>Guardar</button><button class="txt" data-cancelar>Cancelar</button></div>`
+    : `<div><span>${esc(c.nombre)}</span><span><button class="txt" data-editar>Editar</button><button class="txt" data-b>Quitar</button></span></div>`}</div>`).join('');
+  if (editando) ayudaCliente();
+}
+let editando = null; // { id, nombre }: el cliente que se está corrigiendo
+const presupuestosDe = nombre => Object.entries(datos.presupuestos).filter(([, q]) => simple(q.cliente) === simple(nombre));
+const otroIgual = () => Object.entries(datos.clientes).find(([id, c]) => id !== editando.id && simple(c.nombre) === simple(editando.nombre));
+function ayudaCliente() {
+  const boton = document.querySelector('[data-guardar]'); if (!boton) return;
+  const otro = otroIgual(), viejo = datos.clientes[editando.id].nombre, n = presupuestosDe(viejo).length;
+  boton.textContent = otro ? 'Unir los dos' : 'Guardar'; boton.disabled = !editando.nombre.trim();
+  $('cliAyuda').textContent = otro
+    ? `"${otro[1].nombre}" ya existe. Al unirlos, "${viejo}" sale de la lista${n ? ` y ${n === 1 ? 'su presupuesto pasa' : `sus ${n} presupuestos pasan`} a "${otro[1].nombre}"` : ''}. No se puede deshacer.`
+    : 'Para unirlo con otro cliente, escribí o elegí el nombre del otro.';
+}
+function guardarCliente() {
+  const { id } = editando, viejo = datos.clientes[id].nombre, otro = otroIgual();
+  const nombre = otro ? otro[1].nombre : editando.nombre.trim(), suyos = presupuestosDe(viejo);
+  editando = null;
+  if (p && simple(p.cliente) === simple(viejo)) { p.cliente = $('cliente').value = nombre; cambio(); }
+  Promise.all([...suyos.map(([k, q]) => store.guardar('presupuestos', k, { ...q, cliente: nombre })),
+    otro ? store.borrar('clientes', id) : store.guardar('clientes', id, { nombre })]).catch(fallo);
+  aviso(otro ? `Listo: quedó todo en "${nombre}".` : 'Nombre corregido.');
 }
 $('orden').onchange = pintarClientes;
 $('cliAgregar').onclick = () => {
@@ -175,7 +199,14 @@ $('cliAgregar').onclick = () => {
   if (Object.values(datos.clientes).some(c => simple(c.nombre) === simple(n))) return aviso('Ese cliente ya está en la lista.');
   store.guardar('clientes', nuevoId(), { nombre: n }).catch(fallo); $('cliNuevo').value = '';
 };
-$('todos').onclick = e => { if ('b' in e.target.dataset) { if (e.target.textContent === 'Quitar') e.target.textContent = '¿Seguro?'; else store.borrar('clientes', e.target.closest('.fila').dataset.id).catch(fallo); } };
+$('todos').oninput = e => { editando.nombre = e.target.value; ayudaCliente(); };
+$('todos').onclick = e => {
+  const d = e.target.dataset;
+  if ('editar' in d) { const { id } = e.target.closest('.fila').dataset; editando = { id, nombre: datos.clientes[id].nombre }; pintarClientes(); return $('cliEditar').focus(); }
+  if ('cancelar' in d) { editando = null; return pintarClientes(); }
+  if ('guardar' in d) return guardarCliente();
+  if ('b' in e.target.dataset) { if (e.target.textContent === 'Quitar') e.target.textContent = '¿Seguro?'; else store.borrar('clientes', e.target.closest('.fila').dataset.id).catch(fallo); }
+};
 
 /* ---------- ajustes ---------- */
 function pintarAjustes() {

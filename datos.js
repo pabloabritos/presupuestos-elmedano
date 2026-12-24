@@ -1,7 +1,7 @@
 // Guarda y lee los datos: en Firebase si está configurado, o en este navegador si no.
 import { firebaseConfig } from './firebase-config.js';
 const V = 'https://www.gstatic.com/firebasejs/12.6.0/';
-const COLECCIONES = ['presupuestos', 'clientes', 'config'];
+const COLECCIONES = ['presupuestos', 'cobros', 'clientes', 'config'];
 
 export async function abrir({ alCambiar, alUsuario, alError }) {
   if (!firebaseConfig) return local(alCambiar);

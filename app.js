@@ -10,7 +10,7 @@ const ESTADOS = { borrador: 'Borrador', enviado: 'Enviado', aprobado: 'Aprobado'
 const TIPOS = { estatal: 'Estatal', privada: 'Institución privada', particular: 'Particular' };
 const PROPIAS = 'streaming stream videopodcast videopodcasts podcast mastering máster másters médano illia preproducción posproducción khz hz bits full hd reel reels youtube spotify instagram online backline multicámara'.split(' ');
 
-let datos = { presupuestos: {}, clientes: {}, config: {} }, store, p, aj, vista = 'armar';
+let datos = { presupuestos: {}, cobros: {}, clientes: {}, config: {} }, store, p, aj, vista = 'armar';
 const cfg = () => datos.config.main;
 const vacio = () => ({ id: nuevoId(), cliente: '', titulo: '', descripcion: '', fecha: iso(new Date()), validoHasta: sumarDias(iso(new Date()), 28),
   items: [], opciones: false, descuento: null, notas: {}, notaExtra: '', estado: 'borrador' });
@@ -100,13 +100,15 @@ $('dtoOn').onchange = $('dtoTipo').onchange = $('dtoValor').oninput = leerDto;
 $('notas').onchange = e => { p.notas[e.target.dataset.nota] = e.target.checked; cambio(); };
 
 /* ---------- guardar y PDF ---------- */
+// Devuelve el nombre como está en la lista y, si es nuevo, lo agrega.
+function clienteGuardado(nombre) {
+  const c = Object.values(datos.clientes).find(c => simple(c.nombre) === simple(nombre));
+  if (!c) store.guardar('clientes', nuevoId(), { nombre }).catch(fallo);
+  return c ? c.nombre : nombre;
+}
 async function guardar(estado) {
   p.cliente = p.cliente.trim();
-  if (p.cliente) {
-    const c = Object.values(datos.clientes).find(c => simple(c.nombre) === simple(p.cliente));
-    if (c) p.cliente = $('cliente').value = c.nombre;
-    else store.guardar('clientes', nuevoId(), { nombre: p.cliente }).catch(fallo);
-  }
+  if (p.cliente) p.cliente = $('cliente').value = clienteGuardado(p.cliente);
   if (estado && p.estado === 'borrador') p.estado = estado;
   p.creado ??= Date.now();
   const q = { ...copia(p), notasTexto: textosNotas(), estudio: copia(cfg().estudio) };
@@ -136,9 +138,9 @@ const todosP = () => Object.entries(datos.presupuestos).map(([id, q]) => ({ ...q
 function pintarHistorial() {
   const b = simple($('buscar').value), l = todosP().filter(q => simple(q.cliente + ' ' + q.titulo + ' ' + q.items.map(i => i.nombre)).includes(b));
   $('lista').innerHTML = l.map(q => `<div class="fila" data-id="${esc(q.id)}"><div><b>${esc(q.cliente)}</b><b>${q.opciones ? 'Hasta ' : ''}${plata(totales(q).monto)}</b></div>
-    <small>${esc(q.titulo || q.items[0]?.nombre || 'Sin servicios')} · ${fecha(q.fecha)}</small>
+    <small>${esc(q.titulo || q.items[0]?.nombre || 'Sin servicios')} · ${fecha(q.fecha)}${textoCobrado(q)}</small>
     <div class="ac"><select aria-label="Estado">${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}"${k === q.estado ? ' selected' : ''}>${v}</option>`).join('')}</select>
-    <button class="txt" data-a="pdf">PDF</button><button class="txt" data-a="editar">Editar</button><button class="txt" data-a="duplicar">Duplicar</button><button class="txt" data-a="borrar">Borrar</button></div></div>`).join('') || '<p>No hay presupuestos para mostrar.</p>';
+    <button class="txt" data-a="pdf">PDF</button><button class="txt" data-a="cobrar">Cobrar</button><button class="txt" data-a="editar">Editar</button><button class="txt" data-a="duplicar">Duplicar</button><button class="txt" data-a="borrar">Borrar</button></div></div>`).join('') || '<p>No hay presupuestos para mostrar.</p>';
 }
 $('buscar').oninput = pintarHistorial;
 $('lista').onchange = e => { const { id } = e.target.closest('.fila').dataset; store.guardar('presupuestos', id, { ...datos.presupuestos[id], estado: e.target.value }).catch(fallo); if (p.id === id) p.estado = e.target.value; };
@@ -150,31 +152,82 @@ $('lista').onclick = e => {
     if (e.target.textContent === 'Borrar') { e.target.textContent = '¿Seguro? Tocá otra vez'; return; }
     return store.borrar('presupuestos', id).catch(fallo);
   }
+  if (a === 'cobrar') return cobrar({ ...q, id });
   delete q.notasTexto; delete q.estudio;
   p = a === 'editar' ? { ...vacio(), ...q, id } : { ...vacio(), ...q, id: nuevoId(), estado: 'borrador', fecha: vacio().fecha, validoHasta: vacio().validoHasta };
   if (a === 'duplicar') delete p.creado;
   pintarForm(); ver('armar');
 };
 
+/* ---------- cobros ---------- */
+const todosC = () => Object.entries(datos.cobros).map(([id, c]) => ({ ...c, id })).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0));
+const cobrado = id => todosC().filter(c => c.presupuesto === id).reduce((a, c) => a + c.monto, 0);
+function textoCobrado(q) {
+  const c = cobrado(q.id), falta = totales(q).monto - c;
+  return !c ? '' : ` · cobrado, ${plata(c)}` + (q.opciones ? '' : falta > 0 ? ` · falta, ${plata(falta)}` : ' · pagado');
+}
+let vinculo = null; // presupuesto al que corresponde el cobro que se está cargando
+function limpiarCobro() {
+  vinculo = null; $('coVinculo').textContent = '';
+  for (const k of ['coCliente', 'coMonto', 'coConcepto']) $(k).value = '';
+  $('coFecha').value = iso(new Date());
+}
+function cobrar(q) {
+  ver('cobros'); vinculo = q;
+  const falta = Math.max(0, totales(q).monto - cobrado(q.id));
+  $('coCliente').value = q.cliente; $('coConcepto').value = q.titulo || q.items[0]?.nombre || '';
+  $('coMonto').value = q.opciones || !falta ? '' : falta.toLocaleString('es-AR');
+  $('coVinculo').textContent = `Del presupuesto del ${fecha(q.fecha)}.` + (q.opciones ? '' : ` Falta cobrar ${plata(falta)}: si es una seña, cambiá el monto.`);
+}
+$('coMonto').oninput = e => { const n = num(e.target.value.replace(/\D/g, '')); e.target.value = n ? n.toLocaleString('es-AR') : ''; };
+$('coCliente').oninput = e => { if (vinculo && simple(e.target.value) !== simple(vinculo.cliente)) { vinculo = null; $('coVinculo').textContent = ''; } };
+$('coGuardar').onclick = () => {
+  const nombre = $('coCliente').value.trim(), monto = num($('coMonto').value.replace(/\D/g, '')), f = $('coFecha').value;
+  if (!nombre) return aviso('Falta el cliente.');
+  if (!monto) return aviso('Falta el monto.');
+  if (!f) return aviso('Falta la fecha.');
+  if (f > iso(new Date())) return aviso('La fecha todavía no llegó: revisala.');
+  const q = vinculo && datos.presupuestos[vinculo.id];
+  store.guardar('cobros', nuevoId(), { cliente: clienteGuardado(nombre), monto, fecha: f, concepto: $('coConcepto').value.trim(), presupuesto: q ? vinculo.id : null, creado: Date.now() }).catch(fallo);
+  // si pagó, el presupuesto está aprobado
+  if (q && q.estado !== 'aprobado') { store.guardar('presupuestos', vinculo.id, { ...q, estado: 'aprobado' }).catch(fallo); if (p.id === vinculo.id) p.estado = 'aprobado'; }
+  limpiarCobro(); aviso('Cobro registrado.');
+};
+function pintarCobros() {
+  $('coLista').innerHTML = todosC().slice(0, 50).map(c => `<div class="fila" data-id="${esc(c.id)}"><div><b>${esc(c.cliente)}</b><b>${plata(c.monto)}</b></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><small>${fecha(c.fecha)}${c.concepto ? ' · ' + esc(c.concepto) : ''}</small><button class="txt" data-b>Quitar</button></div></div>`).join('') || '<p>Todavía no hay cobros.</p>';
+}
+$('coLista').onclick = e => { if ('b' in e.target.dataset) { if (e.target.textContent === 'Quitar') e.target.textContent = '¿Seguro?'; else store.borrar('cobros', e.target.closest('.fila').dataset.id).catch(fallo); } };
+
 /* ---------- clientes ---------- */
+function pintarAnalisis(lista) {
+  const anio = x => x.fecha.slice(0, 4), hoy = iso(new Date()).slice(0, 4), elegido = $('anio').value;
+  const anios = [...new Set([hoy, ...todosP().map(anio), ...todosC().map(anio)])].filter(Boolean).sort().reverse();
+  $('anio').innerHTML = anios.map(a => `<option>${esc(a)}</option>`).join('') + '<option value="todos">Todos los años</option>';
+  $('anio').value = elegido === 'todos' || anios.includes(elegido) ? elegido : hoy;
+  const entra = x => $('anio').value === 'todos' || anio(x) === $('anio').value;
+  const tipoDe = Object.fromEntries(lista.map(c => [simple(c.nombre), c.tipo])), r = {}, g = {};
+  const de = n => r[simple(n)] ??= { nombre: n, n: 0, max: 0, apr: 0, pago: 0, trabajos: new Set() };
+  const grupo = n => { const t = tipoDe[simple(n)]; return g[TIPOS[t] ? t : ''] ??= { n: 0, total: 0, apr: 0, pago: 0 }; };
+  for (const q of todosP()) if (q.estado !== 'borrador' && entra(q)) {
+    const m = totales(q).monto, x = de(q.cliente), y = grupo(q.cliente);
+    x.n++; x.max = Math.max(x.max, m); y.n++; y.total += m;
+    if (q.estado === 'aprobado') { x.apr += m; y.apr += m; }
+  }
+  // la seña y el saldo de un presupuesto son un solo trabajo; sin presupuesto, cuenta uno por día
+  for (const c of todosC()) if (entra(c)) { const x = de(c.cliente); x.pago += c.monto; x.trabajos.add(c.presupuesto || c.fecha); grupo(c.cliente).pago += c.monto; }
+  $('porTipo').innerHTML = Object.entries({ ...TIPOS, '': 'Sin definir' }).filter(([k]) => k || g[k]).map(([k, v]) => { const x = g[k] || { n: 0, total: 0, apr: 0, pago: 0 };
+    return `<div class="fila"><div><b>${v}</b><b>${x.n}</b></div><small>presupuestado, ${plata(x.total)} · aprobado, ${plata(x.apr)} · cobrado, ${plata(x.pago)}</small></div>`; }).join('');
+  for (const x of Object.values(r)) x.veces = x.trabajos.size;
+  const k = $('orden').value, cuenta = k === 'n' || k === 'veces', o = Object.values(r).filter(x => x[k]).sort((a, b) => b[k] - a[k]).slice(0, 15);
+  $('ranking').innerHTML = o.map((x, i) => `<div class="fila"><div><b>${i + 1}. ${esc(x.nombre)}</b><b>${cuenta ? x[k] : plata(x[k])}</b></div>
+    <small>pagó ${plata(x.pago)} · vino ${x.veces} ${x.veces === 1 ? 'vez' : 'veces'} · pidió ${x.n} ${x.n === 1 ? 'presupuesto' : 'presupuestos'}</small><div class="barra" style="width:${x[k] / o[0][k] * 100}%"></div></div>`).join('')
+    || `<p>${k === 'pago' || k === 'veces' ? 'Se completa a medida que registren cobros.' : 'Se completa a medida que envían presupuestos.'}</p>`;
+}
 function pintarClientes() {
   const lista = Object.entries(datos.clientes).map(([id, c]) => ({ id, nombre: c.nombre, tipo: c.tipo })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   $('listaClientes').innerHTML = lista.map(c => `<option value="${esc(c.nombre)}">`).join('');
-  const r = {};
-  for (const q of todosP()) if (q.estado !== 'borrador') {
-    const x = r[simple(q.cliente)] ??= { nombre: q.cliente, n: 0, max: 0, apr: 0 }, m = totales(q).monto;
-    x.n++; x.max = Math.max(x.max, m); if (q.estado === 'aprobado') x.apr += m;
-  }
-  const k = $('orden').value, o = Object.values(r).filter(x => x[k]).sort((a, b) => b[k] - a[k]).slice(0, 15);
-  $('ranking').innerHTML = o.map(x => `<div class="fila"><div><b>${esc(x.nombre)}</b><b>${k === 'n' ? x.n : plata(x[k])}</b></div>
-    <small>${x.n} ${x.n === 1 ? 'presupuesto' : 'presupuestos'} · el más alto, ${plata(x.max)} · aprobado, ${plata(x.apr)}</small><div class="barra" style="width:${x[k] / o[0][k] * 100}%"></div></div>`).join('') || '<p>Se completa a medida que envían presupuestos.</p>';
-  const tipoDe = Object.fromEntries(lista.map(c => [simple(c.nombre), c.tipo])), g = {};
-  for (const q of todosP()) if (q.estado !== 'borrador') {
-    const t = tipoDe[simple(q.cliente)], x = g[TIPOS[t] ? t : ''] ??= { n: 0, total: 0, apr: 0 }, m = totales(q).monto;
-    x.n++; x.total += m; if (q.estado === 'aprobado') x.apr += m;
-  }
-  $('porTipo').innerHTML = Object.entries({ ...TIPOS, '': 'Sin definir' }).filter(([k]) => k || g[k]).map(([k, v]) => { const x = g[k] || { n: 0, total: 0, apr: 0 };
-    return `<div class="fila"><div><b>${v}</b><b>${x.n}</b></div><small>presupuestado, ${plata(x.total)} · aprobado, ${plata(x.apr)}</small></div>`; }).join('');
+  pintarAnalisis(lista);
   const f = simple($('filtro').value);
   $('todos').innerHTML = lista.filter(c => simple(c.nombre).includes(f) || editando?.id === c.id).map(c => `<div class="fila" data-id="${esc(c.id)}">${editando?.id === c.id ? `<label for="cliEditar">Nombre</label>
     <input id="cliEditar" list="listaClientes" autocomplete="off" autocapitalize="words" value="${esc(editando.nombre)}">
@@ -184,26 +237,26 @@ function pintarClientes() {
   if (editando) ayudaCliente();
 }
 let editando = null; // { id, nombre, tipo }: el cliente que se está corrigiendo
-const presupuestosDe = nombre => Object.entries(datos.presupuestos).filter(([, q]) => simple(q.cliente) === simple(nombre));
+const suyosEn = (col, nombre) => Object.entries(datos[col]).filter(([, q]) => simple(q.cliente) === simple(nombre));
 const otroIgual = () => Object.entries(datos.clientes).find(([id, c]) => id !== editando.id && simple(c.nombre) === simple(editando.nombre));
 function ayudaCliente() {
   const boton = document.querySelector('[data-guardar]'); if (!boton) return;
-  const otro = otroIgual(), viejo = datos.clientes[editando.id].nombre, n = presupuestosDe(viejo).length;
+  const otro = otroIgual(), viejo = datos.clientes[editando.id].nombre, n = suyosEn('presupuestos', viejo).length, m = suyosEn('cobros', viejo).length;
   boton.textContent = otro ? 'Unir los dos' : 'Guardar'; boton.disabled = !editando.nombre.trim();
   $('cliAyuda').textContent = otro
-    ? `"${otro[1].nombre}" ya existe. Al unirlos, "${viejo}" sale de la lista${n ? ` y ${n === 1 ? 'su presupuesto pasa' : `sus ${n} presupuestos pasan`} a "${otro[1].nombre}"` : ''}. No se puede deshacer.`
+    ? `"${otro[1].nombre}" ya existe. Al unirlos, "${viejo}" sale de la lista${n + m ? ` y pasa todo lo suyo (presupuestos: ${n}, cobros: ${m}) a "${otro[1].nombre}"` : ''}. No se puede deshacer.`
     : 'Para unirlo con otro cliente, escribí o elegí el nombre del otro.';
 }
 function guardarCliente() {
   const { id, tipo } = editando, viejo = datos.clientes[id].nombre, otro = otroIgual();
-  const nombre = otro ? otro[1].nombre : editando.nombre.trim(), suyos = presupuestosDe(viejo);
+  const nombre = otro ? otro[1].nombre : editando.nombre.trim();
   editando = null;
   if (p && simple(p.cliente) === simple(viejo)) { p.cliente = $('cliente').value = nombre; cambio(); }
-  Promise.all([...suyos.map(([k, q]) => store.guardar('presupuestos', k, { ...q, cliente: nombre })),
+  Promise.all([...['presupuestos', 'cobros'].flatMap(col => suyosEn(col, viejo).map(([k, q]) => store.guardar(col, k, { ...q, cliente: nombre }))),
     ...(otro ? [store.borrar('clientes', id), ...(tipo && !otro[1].tipo ? [store.guardar('clientes', otro[0], { ...otro[1], tipo })] : [])] : [store.guardar('clientes', id, { nombre, tipo })])]).catch(fallo);
   aviso(otro ? `Listo: quedó todo en "${nombre}".` : 'Cambios guardados en el cliente.');
 }
-$('orden').onchange = $('filtro').oninput = pintarClientes;
+$('orden').onchange = $('anio').onchange = $('filtro').oninput = pintarClientes;
 $('cliSub').onclick = e => {
   const s = e.target.dataset.s; if (!s) return;
   document.querySelectorAll('#cliSub button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.s === s); $(b.dataset.s).hidden = b.dataset.s !== s; });
@@ -257,19 +310,21 @@ $('importar').onchange = async e => {
     await store.guardar('config', 'main', d.config);
     for (const x of d.clientes || []) { const c = typeof x === 'string' ? { nombre: x } : x; if (!hay.has(simple(c.nombre))) await store.guardar('clientes', nuevoId(), c); }
     for (const [id, q] of Object.entries(d.presupuestos || {})) await store.guardar('presupuestos', id, q);
+    for (const [id, c] of Object.entries(d.cobros || {})) await store.guardar('cobros', id, c);
     aviso('Datos cargados.'); ver('armar');
   } catch (err) { console.error(err); aviso('No se pudo cargar ese archivo.'); }
   e.target.value = '';
 };
-$('exportar').onclick = () => descargar(new File([JSON.stringify({ config: cfg(), clientes: Object.values(datos.clientes), presupuestos: datos.presupuestos }, null, 1)], `Presupuestos - copia ${iso(new Date())}.json`, { type: 'application/json' }));
+$('exportar').onclick = () => descargar(new File([JSON.stringify({ config: cfg(), clientes: Object.values(datos.clientes), presupuestos: datos.presupuestos, cobros: datos.cobros }, null, 1)], `Presupuestos - copia ${iso(new Date())}.json`, { type: 'application/json' }));
 
 /* ---------- navegación y arranque ---------- */
 function ver(v) {
   vista = cfg() ? v : 'ajustes';
   $('puerta').hidden = true; $('nav').hidden = false;
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.v === vista));
-  for (const s of ['armar', 'historial', 'clientes', 'ajustes']) $(s).hidden = s !== vista;
+  for (const s of ['armar', 'historial', 'cobros', 'clientes', 'ajustes']) $(s).hidden = s !== vista;
   if (!cfg()) return aviso('Primero cargá el archivo de datos iniciales, abajo de todo.');
+  if (vista === 'cobros') limpiarCobro();
   if (vista === 'ajustes') { aj = copia(cfg()); pintarAjustes(); }
   scrollTo(0, 0);
 }
@@ -283,13 +338,13 @@ function alCambiar(c, d) {
     if (cfg()) pintarForm();
     ver('armar');
   } else if (c === 'config' && cfg()) pintarForm();
-  if (c !== 'config') { pintarHistorial(); pintarClientes(); }
+  if (c !== 'config') { pintarHistorial(); pintarCobros(); pintarClientes(); }
 }
 $('compartir').hidden = !puedeCompartir(); if (puedeCompartir()) $('bajar').classList.remove('p');
 document.querySelector('script[src^=diccionario]').addEventListener('load', () => cfg() && p && revisar());
 abrir({ alCambiar, alError: e => { fallo(e); if (e.code === 'permission-denied') $('puertaTxt').textContent = 'Esta cuenta no tiene permiso. Tocá Salir y entrá con otra.'; }, alUsuario: u => {
   listo = false; $('salir').hidden = !u; $('entrar').hidden = !!u;
-  if (!u) { $('nav').hidden = true; for (const s of ['armar', 'historial', 'clientes', 'ajustes']) $(s).hidden = true; $('puerta').hidden = false; }
+  if (!u) { $('nav').hidden = true; for (const s of ['armar', 'historial', 'cobros', 'clientes', 'ajustes']) $(s).hidden = true; $('puerta').hidden = false; }
   $('puertaTxt').textContent = u ? 'Cargando…' : 'Entrá con tu cuenta para ver y armar presupuestos.';
 } }).then(s => { store = s; }, e => { fallo(e); $('puertaTxt').textContent = 'No se pudo cargar. Revisá la conexión y abrí la página de nuevo.'; });
 $('entrar').onclick = () => store.entrar().catch(fallo);

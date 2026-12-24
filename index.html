@@ -18,8 +18,8 @@ header>div{max-width:720px;margin:auto;padding:12px 16px 0;display:grid;grid-tem
 header img{width:52px}
 h1,h2,h3{font-family:Bebas,"Arial Narrow",sans-serif;font-weight:400;line-height:1.05;margin:0}
 h1{font-size:30px}h2{font-size:23px;color:var(--ox);margin:30px 0 10px}h3{font-size:20px}
-nav{grid-column:1/-1;display:flex;gap:4px;overflow-x:auto}
-nav button{background:none;border:0;border-bottom:4px solid transparent;color:#cfc8c2;padding:10px 10px 8px;min-height:44px}
+nav{grid-column:1/-1;display:flex;overflow-x:auto}
+nav button{background:none;border:0;border-bottom:4px solid transparent;color:#cfc8c2;padding:10px 7px 8px;min-height:44px}
 nav button[aria-current=true]{color:#fff;border-color:var(--nar);font-weight:600}
 main{max-width:720px;margin:auto;padding:4px 16px}
 label,.et{display:block;font-size:14px;color:var(--gris);margin:12px 0 4px}
@@ -60,7 +60,7 @@ button{cursor:pointer}
 <body>
 <header><div>
   <img src="logo-blanco.png" alt="El Médano Estudio"><h1>Presupuestos</h1><button class="txt" id="salir" style="color:#fff" hidden>Salir</button>
-  <nav id="nav" hidden><button data-v="armar">Armar</button><button data-v="historial">Historial</button><button data-v="clientes">Clientes</button><button data-v="ajustes">Ajustes</button></nav>
+  <nav id="nav" hidden><button data-v="armar">Armar</button><button data-v="historial">Historial</button><button data-v="cobros">Cobros</button><button data-v="clientes">Clientes</button><button data-v="ajustes">Ajustes</button></nav>
 </div></header>
 <main>
   <section id="puerta"><p id="puertaTxt">Cargando…</p><button class="b p" id="entrar" hidden>Entrar con Google</button></section>
@@ -86,6 +86,14 @@ button{cursor:pointer}
   </section>
 
   <section id="historial" hidden><h2>Historial</h2><input id="buscar" placeholder="Buscar por cliente o trabajo" aria-label="Buscar"><div id="lista"></div></section>
+  <section id="cobros" hidden><h2>Registrar un cobro</h2>
+    <label for="coCliente">Cliente</label><input id="coCliente" list="listaClientes" autocomplete="off" autocapitalize="words">
+    <div class="dos"><div><label for="coMonto">Monto</label><input id="coMonto" inputmode="numeric" placeholder="$"></div><div><label for="coFecha">Fecha</label><input id="coFecha" type="date"></div></div>
+    <label for="coConcepto">Concepto (opcional)</label><input id="coConcepto" spellcheck="true" placeholder="Ej.: grabación, ensayo, seña">
+    <p id="coVinculo"></p>
+    <div class="acc"><button class="b p" id="coGuardar">Registrar cobro</button></div>
+    <h2>Últimos cobros</h2><div id="coLista"></div>
+  </section>
   <section id="clientes" hidden><h2>Clientes</h2>
     <div class="sub" id="cliSub"><button data-s="cliLista" aria-pressed="true">Lista</button><button data-s="cliAnalisis" aria-pressed="false">Análisis</button></div>
     <div id="cliLista">
@@ -93,9 +101,10 @@ button{cursor:pointer}
     <div style="display:flex;align-items:center;gap:16px;margin-top:30px"><h2 style="margin:0">Todos</h2><input id="filtro" type="search" autocomplete="off" placeholder="Buscar un cliente" aria-label="Buscar un cliente"></div><div id="todos"></div>
     </div>
     <div id="cliAnalisis" hidden>
-    <h3>Presupuestos por tipo de cliente</h3><div id="porTipo"></div>
+    <label for="anio">Año</label><select id="anio"></select>
+    <h3 style="margin-top:22px">Presupuestos por tipo de cliente</h3><div id="porTipo"></div>
     <h3 style="margin:26px 0 10px">Ranking</h3>
-    <select id="orden" aria-label="Ordenar"><option value="n">Los que más presupuestos piden</option><option value="max">Los presupuestos más altos</option><option value="apr">Los que más aprobaron en $</option></select>
+    <select id="orden" aria-label="Ordenar"><option value="pago">Los que más pagaron</option><option value="veces">Los que más veces vinieron</option><option value="n">Los que más presupuestos piden</option><option value="max">Los presupuestos más altos</option><option value="apr">Los que más aprobaron en $</option></select>
     <div id="ranking"></div></div>
   </section>
   <section id="ajustes" hidden>

@@ -340,11 +340,36 @@ $('exportar').onclick = () => descargar(new File([JSON.stringify({ config: cfg()
 const VERSION = document.querySelector('meta[name=version]').content;
 let ultima = VERSION;
 async function buscarVersion() {
-  try { ultima = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; } catch { return; } // sin conexión: se busca la próxima vez
-  $('nueva').hidden = ultima === VERSION;
+  try {
+    ultima = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v;
+    if (ultima === VERSION) return;
+    // solo frena si la página nueva ya se puede bajar y no es la que se acaba de probar
+    const pagina = await (await fetch('./?v=' + ultima, { cache: 'no-store' })).text();
+    if (!pagina.includes(`name="version" content="${ultima}"`) || new URLSearchParams(location.search).get('v') === ultima) return;
+  } catch { return; } // sin conexión: se busca la próxima vez
+  $('nueva').hidden = false;
+  document.querySelector('header').inert = document.querySelector('main').inert = true;
+  $('actualizar').focus();
 }
-$('actualizar').onclick = () => location.replace('./?v=' + ultima);
+$('actualizar').onclick = () => {
+  const cobro = Object.fromEntries(['coCliente', 'coMonto', 'coFecha', 'coConcepto', 'coVinculo'].map(k => [k, k === 'coVinculo' ? $(k).textContent : $(k).value]));
+  try { sessionStorage.setItem('em:seguir', JSON.stringify({ vista, cobro, vinculo, cobroEditado, editando, aj })); } catch {}
+  location.replace('./?v=' + ultima);
+};
+// Después de actualizar, vuelve a donde estaba con lo que se estaba cargando.
+function seguir() {
+  let s; try { s = JSON.parse(sessionStorage.getItem('em:seguir')); sessionStorage.removeItem('em:seguir'); } catch {}
+  if (!s || !cfg()) return;
+  ver(s.vista);
+  if (s.vista === 'cobros') {
+    modoCobro(s.cobroEditado); vinculo = s.vinculo;
+    for (const [k, v] of Object.entries(s.cobro)) $(k)[k === 'coVinculo' ? 'textContent' : 'value'] = v;
+  }
+  if (s.vista === 'ajustes' && s.aj) { aj = s.aj; pintarAjustes(); }
+  if (s.vista === 'clientes') { editando = s.editando; pintarClientes(); }
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarVersion(); });
+setInterval(buscarVersion, 10 * 60 * 1000);
 buscarVersion();
 function ver(v) {
   vista = cfg() ? v : 'ajustes';
@@ -364,7 +389,7 @@ function alCambiar(c, d) {
     listo = true;
     try { p = { ...vacio(), ...JSON.parse(localStorage.getItem('em:borrador')) }; } catch { p = vacio(); }
     if (cfg()) pintarForm();
-    ver('armar');
+    ver('armar'); seguir();
   } else if (c === 'config' && cfg()) pintarForm();
   if (c !== 'config') { pintarHistorial(); pintarCobros(); pintarClientes(); }
 }
